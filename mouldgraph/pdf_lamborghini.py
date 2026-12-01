@@ -302,6 +302,14 @@ def _pdf_hdr_g_ff(fig, n, meta):
 
 # -- PERSICO V8 PDF -------------------------------------------------------------
 
+def _ricetta_label(meta, pr):
+    """'1 - Central Cofango': numero ricetta da DATI_GENERALI + nome stampo.
+    Senza file nativi il numero non e' disponibile: solo il nome."""
+    nome = pr.get("_nome") or pr.get("ricetta", "")
+    num = str(meta.get("ricetta_num", "")).strip()
+    return f"{num} - {nome}" if num else nome
+
+
 def _iso_ms(ts):
     """2026-11-30T14:44:22.125Z come nel report originale Persico."""
     if not ts: return ""
@@ -463,7 +471,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     fig = plt.figure(figsize=(FW,FH), facecolor="white")
     _persico_v8_hdr(fig, meta, pr, logo_path)
     rows_t=[("ID CICLO",str(meta.get("idciclo",""))),("SERIAL NUMBER",meta.get("partite","")),
-            ("RICETTA",pr.get("ricetta","3")),("NOME OPERATORE",meta.get("operatore","NOME OPERATORE")),
+            ("RICETTA",_ricetta_label(meta, pr)),("NOME OPERATORE",meta.get("operatore","NOME OPERATORE")),
             ("CODICE MATERIALE",meta.get("materiale","")),("DATA",meta.get("tsraw","").replace("T"," "))]
     if meta.get("note"): rows_t.append(("NOTE", meta["note"]))
     rh=0.015; ty=0.81
@@ -600,6 +608,9 @@ def _parse_native_pack(native_paths, stampo_name=""):
                 try: return _dt.strptime(s, fmt)
                 except Exception: pass
             return None
+        # Riga 3: numero di ricetta impostato sulla pressa (1, 3, ...)
+        if len(dg) >= 3 and dg[2].strip().isdigit():
+            meta_patch["ricetta_num"] = dg[2].strip()
         if len(dg) >= 7 and dg[6]:
             meta_patch["tsraw"] = dg[6]
             try:
@@ -688,7 +699,7 @@ def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None,
         here=os.path.dirname(os.path.abspath(csv_path))
         candidate=os.path.join(here,"lamborghini_logo.png")
         if os.path.exists(candidate): logo_path=candidate
-    pr=dict(_PROFILES[stampo_name])
+    pr=dict(_PROFILES[stampo_name]); pr["_nome"]=stampo_name
     if preloaded_data is not None and preloaded_meta is not None:
         data, meta = preloaded_data, preloaded_meta
     else:
