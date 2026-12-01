@@ -16,6 +16,36 @@ from ..csv_validation import _autodetect_profile, _validate_csv
 from ..pdf_front_firewall import detect_csv_type, generate_front_firewall_pdf
 from ..pdf_lamborghini import _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
 from ..pdf_plant import _PRESSA_STAMPI, _PROFILES, _SERIES_COLORS
+from ..cycle_check import check_cycle, out_of_scale, break_gaps, ERR
+
+
+# File locali dell'app (note per ciclo, sonde escluse per stampo)
+_CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".mouldgraph")
+_NOTES_FILE = os.path.join(_CONFIG_DIR, "note_cicli.json")
+_PROBES_FILE = os.path.join(_CONFIG_DIR, "sonde_escluse.json")
+
+
+def _load_json(path):
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
+
+
+def _save_json(path, obj):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+_UNITS = {"temp_sup": "°C", "temp_inf": "°C", "posiz": "mm", "forza": "kN",
+          "forza_sensori": "kN", "vuoto_sup": "", "vuoto_inf": ""}
 
 
 class GraficiMixin:
@@ -128,6 +158,11 @@ class GraficiMixin:
         # (i checkbox), lasciando intatto questo widget. Evita "invalid command name"
         # che si verificava quando il textbox veniva ricreato e il vecchio riferimento
         # veniva ancora usato dai binding KeyRelease. --
+        # -- Pannello avvisi: problemi trovati nei dati del ciclo --
+        self._grafici_warn_container = ctk.CTkFrame(
+            self._grafici_filter_scroll, fg_color="transparent")
+        self._grafici_warn_container.pack(fill="x")
+        self._grafici_base_warnings = []
         self._grafici_params_container = ctk.CTkFrame(
             self._grafici_filter_scroll, fg_color="transparent")
         self._grafici_params_container.pack(fill="x")
@@ -194,7 +229,22 @@ class GraficiMixin:
         ctk.CTkLabel(self._grafici_params_container, text="FILTRO PARAMETRI",
                      font=("Segoe UI",11,"bold"),
                      text_color=COLORS["accent"]).pack(anchor="w", padx=8, pady=(8,4))
+        excluded = set(_load_json(_PROBES_FILE).get(self._grafici_stampo_var.get(), []))
+        ctk.CTkLabel(self._grafici_params_container,
+                     text="Togli la spunta alle sonde da escludere dal PDF.\n"
+                          "Il valore accanto è la media sul ciclo.",
+                     font=("Segoe UI",9), text_color=COLORS["text2"],
+                     justify="left").pack(anchor="w", padx=8, pady=(0,2))
         for key, title, emoji, params in self._grafici_groups:
+            # media di ogni parametro + mediana del gruppo per evidenziare
+            # le sonde che leggono molto diverso dalle altre
+            means = {}
+            for _p in params:
+                _ys = [v[1] for v in data.get(_p, []) if isinstance(v[1], (int, float))]
+                if _ys and not all(abs(y) < 0.001 for y in _ys):
+                    means[_p] = sum(_ys) / len(_ys)
+            _ms = sorted(means.values())
+            _med = _ms[len(_ms)//2] if _ms else None
             hdr = ctk.CTkFrame(self._grafici_params_container,
                                fg_color=COLORS["surface2"], corner_radius=6)
             hdr.pack(fill="x", padx=4, pady=(8,2))
@@ -207,14 +257,22 @@ class GraficiMixin:
                 row.pack(fill="x", padx=6, pady=2)
                 ctk.CTkFrame(row, width=11, height=11, fg_color=color,
                              corner_radius=2).pack(side="left", padx=(6,5))
-                var = tk.BooleanVar(value=True)
+                var = tk.BooleanVar(value=param not in excluded)
                 self._grafici_param_vars[param] = var
-                ctk.CTkCheckBox(row, text=param, variable=var,
+                _txt = param; _tcol = COLORS["text"]
+                if param in means:
+                    _u = _UNITS.get(key, "")
+                    _txt = f"{param}   {means[param]:.1f} {_u}".rstrip()
+                    if key in ("temp_sup", "temp_inf") and _med is not None and abs(means[param]-_med) > 10:
+                        _tcol = COLORS["warn"]; _txt += "  (diversa dalle altre)"
+                elif data.get(param):
+                    _txt = f"{param}   (sempre 0)"; _tcol = COLORS["text2"]
+                ctk.CTkCheckBox(row, text=_txt, variable=var,
                                 fg_color=color, hover_color=color,
                                 checkmark_color="#fff",
                                 font=("Segoe UI",10,"bold"),
-                                text_color=COLORS["text"],
-                                command=self._grafici_schedule_update
+                                text_color=_tcol,
+                                command=self._grafici_on_param_toggle
                                 ).pack(side="left")
         # -- Chart canvases --
         for w in self._grafici_chart_scroll.winfo_children(): w.destroy()
@@ -242,6 +300,81 @@ class GraficiMixin:
         self._grafici_update_preview()
 
 
+    def _grafici_on_param_toggle(self):
+        """Ricorda le sonde escluse per questo stampo e aggiorna anteprima/avvisi."""
+        stampo = self._grafici_stampo_var.get()
+        temps = {p for k, _t, _e, ps in self._grafici_groups if k in ("temp_sup", "temp_inf") for p in ps}
+        excl = sorted(p for p, v in self._grafici_param_vars.items() if p in temps and not v.get())
+        store = _load_json(_PROBES_FILE)
+        if store.get(stampo, []) != excl:
+            store[stampo] = excl
+            _save_json(_PROBES_FILE, store)
+        self._grafici_schedule_update()
+        self._grafici_show_warnings()
+
+
+    def _grafici_run_checks(self):
+        """Controlla il ciclo appena caricato e mostra gli avvisi."""
+        stampo = self._grafici_stampo_var.get()
+        pr = _PROFILES.get(stampo, {})
+        data = self._grafici_merged_data or self._grafici_data or {}
+        meta = self._grafici_merged_meta or self._grafici_meta or {}
+        try:
+            nat_meta = _parse_native_pack(self._grafici_native_paths, stampo)[1] if self._grafici_native_paths else {}
+        except Exception:
+            nat_meta = {}
+        try:
+            self._grafici_base_warnings = check_cycle(
+                self._grafici_csv_path, data, meta, pr,
+                self._grafici_native_paths, nat_meta)
+        except Exception as e:
+            self._grafici_base_warnings = [(ERR, f"Controllo dati non riuscito: {e}")]
+        self._grafici_show_warnings()
+
+
+    def _grafici_current_warnings(self):
+        """Avvisi del ciclo + valori fuori scala dei parametri selezionati."""
+        stampo = self._grafici_stampo_var.get()
+        pr = _PROFILES.get(stampo, {})
+        data = self._grafici_merged_data or self._grafici_data or {}
+        sel = {p for p, v in self._grafici_param_vars.items() if v.get()}
+        temps = [p for p in sel if p[:2] in ("TS", "TI") and p[2:].isdigit()]
+        force = ["FC"] if "FC" in data else (["F1"] if pr.get("persico") else
+                                              [p for p in sel if p in ("F1","F2","F3","F4")])
+        groups = [("temp_y", temps), ("forza_y", [p for p in force if p in sel])]
+        if not pr.get("persico"):
+            groups.append(("posiz_y", [p for p in sel if p[:1] == "Z" and p[1:].isdigit()]))
+        groups.append(("vuoto_y", [p for p in sel if p in ("VI1","VI2","VI3","VI4","VS1","VS2")]))
+        try:
+            oos = out_of_scale(data, groups, pr)
+        except Exception:
+            oos = []
+        return list(self._grafici_base_warnings) + oos
+
+
+    def _grafici_show_warnings(self):
+        box = getattr(self, "_grafici_warn_container", None)
+        if box is None: return
+        for w in box.winfo_children(): w.destroy()
+        if not self._grafici_csv_path: return
+        warns = self._grafici_current_warnings()
+        n_err = sum(1 for lv, _ in warns if lv == ERR)
+        if not warns:
+            ctk.CTkLabel(box, text="✓ Nessun problema trovato nei dati",
+                         font=("Segoe UI",10,"bold"), text_color=COLORS["info"]
+                         ).pack(anchor="w", padx=8, pady=(8,2))
+            return
+        ctk.CTkLabel(box, text=f"⚠ CONTROLLO DATI ({len(warns)})",
+                     font=("Segoe UI",11,"bold"),
+                     text_color=COLORS["error"] if n_err else COLORS["warn"]
+                     ).pack(anchor="w", padx=8, pady=(8,2))
+        for lv, txt in warns:
+            col = COLORS["error"] if lv == ERR else COLORS["warn"]
+            ctk.CTkLabel(box, text="• " + txt, font=("Segoe UI",9),
+                         text_color=col, wraplength=230, justify="left"
+                         ).pack(anchor="w", padx=8, pady=1)
+
+
     def _grafici_schedule_update(self):
         if self._grafici_preview_job:
             self.after_cancel(self._grafici_preview_job)
@@ -265,7 +398,8 @@ class GraficiMixin:
                 ys = [p[1] for p in pts]
                 # Salta serie con tutti i valori a zero (sensori non collegati)
                 if all(abs(v) < 0.001 for v in ys): continue
-                xs = [p[0] for p in pts]
+                pts = sorted(pts); ys = [p[1] for p in pts]
+                xs, ys = break_gaps([p[0] for p in pts], ys)
                 ax.plot(xs, ys, color=_SERIES_COLORS.get(param, "#6c63ff"),
                         lw=1.0, label=param)
                 has_data = True
@@ -628,6 +762,7 @@ class GraficiMixin:
                 with open(_NOTES_FILE, encoding="utf-8") as f: notes = json.load(f)
             if note_text: notes[idciclo] = note_text
             elif idciclo in notes: del notes[idciclo]
+            os.makedirs(_CONFIG_DIR, exist_ok=True)
             with open(_NOTES_FILE, "w", encoding="utf-8") as f: json.dump(notes, f, ensure_ascii=False, indent=2)
         except Exception: pass
 
@@ -695,6 +830,7 @@ class GraficiMixin:
                 md, mm = data, meta
             self._grafici_merged_data = md; self._grafici_merged_meta = mm
             self._grafici_build_preview(md, mm)
+            self._grafici_run_checks()
             self._grafici_gen_btn.configure(state="normal")
             idciclo = (self._grafici_meta or {}).get("idciclo", "")
             self._grafici_load_note(idciclo)
@@ -737,6 +873,7 @@ class GraficiMixin:
                 self._grafici_build_preview(md, mm)
             except Exception as e:
                 self._grafici_native_lbl.configure(text=f"Errore nativi: {e}", text_color=COLORS["error"])
+            self._grafici_run_checks()
 
 
     def _grafici_open_logo(self):
@@ -753,6 +890,13 @@ class GraficiMixin:
         if selected is not None and not selected:
             messagebox.showwarning("Attenzione","Seleziona almeno un parametro."); return
         stampo = self._grafici_stampo_var.get()
+        _errs = [t for lv, t in self._grafici_current_warnings() if lv == ERR]
+        if _errs:
+            msg = ("Nei dati di questo ciclo ci sono problemi che rendono il grafico non affidabile:\n\n"
+                   + "\n".join("• " + t for t in _errs[:6])
+                   + "\n\nGenerare il PDF comunque?")
+            if not messagebox.askyesno("Dati non affidabili", msg, icon="warning"):
+                return
         _base = os.path.splitext(os.path.basename(self._grafici_csv_path))[0] if self._grafici_csv_path else f"Grafico-{stampo.replace(' ','_')}"
         out = filedialog.asksaveasfilename(defaultextension=".pdf",
               initialfile=f"{_base}.pdf", filetypes=[("PDF","*.pdf")])

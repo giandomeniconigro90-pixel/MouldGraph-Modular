@@ -261,6 +261,24 @@ def _parse_long_cycle_csv(filepath):
     return rows, headers, col_meta, numeric_cols, datetime_cols, binary_cols, _sep, detected_enc
 
 
+def parse_long_cycle_as_table(filepath):
+    """CSV di ciclo (Persico/Cannon) in forma di tabella testuale, identica a
+    quella di parse_universal_csv: colonna Timestamp + una colonna per
+    parametro. Cosi' il tab Dati CSV funziona come con un CSV qualsiasi."""
+    rows, headers, col_meta, num_cols, _dt, _bin, sep, enc = _parse_long_cycle_csv(filepath)
+    out = []
+    for r in rows:
+        ts = r.get("_ts")
+        row = {"Timestamp": ts.strftime("%Y-%m-%d %H:%M:%S") if ts else r.get("_ts_str", "")}
+        for h in headers:
+            v = r.get(h)
+            row[h] = "" if v is None else (repr(v) if isinstance(v, float) else str(v))
+        out.append(row)
+    meta = {"Timestamp": {"unit": "", "label": "Timestamp", "col_type": "datetime"}}
+    meta.update(col_meta)
+    return out, ["Timestamp"] + list(headers), meta, list(num_cols), ["Timestamp"], [], sep, enc
+
+
 def _uc_interpolate_timestamps(xs_raw):
     """Se più campioni hanno lo stesso timestamp (es. logger al minuto),
     li distribuisce uniformemente nell'intervallo fino al timestamp successivo."""

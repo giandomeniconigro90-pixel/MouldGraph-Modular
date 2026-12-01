@@ -17,7 +17,7 @@ def _validate_csv(csv_path):
     if size > MAX_CSV_BYTES:
         return False, f"File troppo grande ({size/(1024*1024):.1f} MB). Limite: 50 MB."
     try:
-        with open(csv_path, encoding="utf-8") as f:
+        with open(csv_path, encoding="utf-8", errors="replace") as f:
             lines = [l for l in f.read().splitlines() if l.strip()]
         start = 1 if lines and lines[0].upper().startswith("REPORT GENERATED") else 0
         hdr_line = lines[start] if start < len(lines) else ""
@@ -40,7 +40,7 @@ def _autodetect_profile(csv_path):
         "SD": ("Side Cofango Inner", "DX"), "SS": ("Side Cofango Inner", "SX"),
     }
     try:
-        with open(csv_path, encoding="utf-8") as f:
+        with open(csv_path, encoding="utf-8", errors="replace") as f:
             lines = [l for l in f.read().splitlines() if l.strip()]
         if not lines: return None, {}, []
         # Salta riga "REPORT GENERATED ON: ..."

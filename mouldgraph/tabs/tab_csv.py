@@ -9,7 +9,7 @@ from datetime import datetime
 import threading
 import tkinter.simpledialog as simpledialog
 from ..constants import COLORS
-from ..csv_parsers import _is_long_cycle_csv, _parse_long_cycle_csv, _uc_build_series, _uc_parse_dt, parse_universal_csv
+from ..csv_parsers import _is_long_cycle_csv, _parse_long_cycle_csv, _uc_build_series, _uc_parse_dt, parse_universal_csv, parse_long_cycle_as_table
 from ..log_analysis import detect_anomalies
 from ..pdf_plant import generate_plant_pdf
 from ..plot_canvas import InteractivePlotCanvas, _UC_SERIES_PALETTE
@@ -478,8 +478,14 @@ class CsvMixin:
         self.set_status("Caricamento CSV in corso...")
         def run():
             try:
-                rows, headers, col_meta, num_cols, dt_cols, bin_cols, sep, enc = \
-                    parse_universal_csv(path)
+                # CSV di ciclo (Persico/Cannon: una riga per parametro) -> stesso
+                # parser del Confronta, altrimenti parser universale
+                if _is_long_cycle_csv(path):
+                    rows, headers, col_meta, num_cols, dt_cols, bin_cols, sep, enc = \
+                        parse_long_cycle_as_table(path)
+                else:
+                    rows, headers, col_meta, num_cols, dt_cols, bin_cols, sep, enc = \
+                        parse_universal_csv(path)
                 def _apply():
                     self._csv_rows          = rows
                     self._csv_headers       = headers

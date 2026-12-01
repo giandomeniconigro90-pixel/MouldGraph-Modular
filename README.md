@@ -57,7 +57,24 @@ python -m unittest discover -s tests
 
 Prove manuali: `PROVA_GRAFICO.md` e `PROVA_LIVE.md` (avvio rapido con i file `AVVIA_PROVA_*.cmd`).
 
+## Controllo dati (tab Grafici)
+
+Quando si carica un CSV (ed eventualmente i file nativi) l'app controlla il ciclo
+e mostra gli avvisi nel pannello a sinistra, prima di generare il PDF
+(`mouldgraph/cycle_check.py`):
+
+- buchi nei dati, ciclo piu' corto/lungo del solito, vuoto non rilasciato a fine ciclo;
+- partita che cambia durante il ciclo, piu' cicli nello stesso file;
+- vuoto insufficiente (Persico);
+- file nativi illeggibili o di un ciclo diverso dal CSV;
+- valori fuori dalla scala del grafico (quindi non visibili nel PDF).
+
+In rosso i problemi che rendono il grafico non affidabile: in quel caso l'app chiede
+conferma prima di generare il PDF. Accanto a ogni sonda c'e' la media sul ciclo; le
+sonde escluse vengono ricordate per stampo in `~/.mouldgraph/sonde_escluse.json`.
+Le note per ciclo sono salvate in `~/.mouldgraph/note_cicli.json`.
+
 ## Problemi noti
 
-- Tab Grafici: le note non vengono salvate, perché `_NOTES_FILE` non è definito
-  e l'errore è nascosto da `except Exception: pass`. È ereditato dal monolite.
+- `tests/test_fullscreen_hover.py::test_toolbar_and_resize` fallisce con le versioni
+  recenti di matplotlib (dimensione del canvas raddoppiata), anche senza modifiche.

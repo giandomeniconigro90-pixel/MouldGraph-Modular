@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 from .pdf_plant import _PC, _PROFILES
+from .cycle_check import break_gaps, extend_ticks, data_xmax, setpoint_of, is_unreadable
 
 # Cartella dell'app (quella del launcher), dove il monolite cercava il logo.
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -119,7 +120,7 @@ def _pdf_temp(ax, data, params, setval, title, pr):
         if p in data:
             pts = sorted(data[p]); ys = [d[1] for d in pts]
             if not all(abs(v) < 0.01 for v in ys):
-                ax.plot([d[0] for d in pts], ys, color=_PC[i+1], lw=0.7, zorder=3, label=p)
+                ax.plot(*break_gaps([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=p)
                 continue
         # Dummy plot
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=p)
@@ -136,7 +137,7 @@ def _pdf_posiz(ax, data, params, pr):
         if p in data:
             pts = sorted(data[p])
             if pts:
-                ax.plot([d[0] for d in pts], [d[1] for d in pts], color=_PC[i+1], lw=0.7, zorder=3, label=p)
+                ax.plot(*break_gaps([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=p)
                 continue
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=p)
 
@@ -172,7 +173,7 @@ def _pdf_forza(ax, data, params, pr):
         if p in data:
             pts = sorted(data[p])
             if pts:
-                ax.plot([d[0] for d in pts], [d[1] for d in pts], color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
+                ax.plot(*break_gaps([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
                 continue
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=lbl)
 
@@ -208,7 +209,7 @@ def _pdf_vuoto(ax, data, params, setvals, title, labels, pr, ylabel="bar", bg_xm
         if p in data:
             pts = sorted(data[p]); ys = [d[1] for d in pts]
             if not all(abs(v) < 0.001 for v in ys):
-                ax.plot([d[0] for d in pts], ys, color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
+                ax.plot(*break_gaps([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
                 continue
         # Dummy plot per la legenda se mancano i dati
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=lbl)
@@ -301,6 +302,13 @@ def _pdf_hdr_g_ff(fig, n, meta):
 
 # -- PERSICO V8 PDF -------------------------------------------------------------
 
+def _iso_ms(ts):
+    """2026-11-30T14:44:22.125Z come nel report originale Persico."""
+    if not ts: return ""
+    try: return ts.strftime("%Y-%m-%dT%H:%M:%S.") + f"{ts.microsecond // 1000:03d}Z"
+    except Exception: return ""
+
+
 def _persico_v8_hdr(fig, meta, pr, logo_path=None):
     import numpy as _np
     from PIL import Image as _PIL
@@ -318,11 +326,11 @@ def _persico_v8_hdr(fig, meta, pr, logo_path=None):
     axp.add_patch(plt.Polygon([[0.05,0.1],[0.95,0.1],[0.5,0.9]],fill=True,color="#888"))
     t0s=meta.get("tsstart"); tNs=meta.get("tsend")
     fig.text(0.18,0.84,"Report generato:",fontsize=7,fontweight="bold")
-    fig.text(0.31,0.84,meta.get("tsraw","")[:16],fontsize=7,fontweight="bold")
+    fig.text(0.31,0.84,meta.get("report_generato") or meta.get("tsraw","")[:16],fontsize=7,fontweight="bold")
     fig.text(0.44,0.84,"Inizio ciclo",fontsize=7)
-    fig.text(0.51,0.84,t0s.strftime("%Y-%m-%dT%H:%M:%S.000Z") if t0s else "",fontsize=7,fontweight="bold")
+    fig.text(0.51,0.84,_iso_ms(t0s),fontsize=7,fontweight="bold")
     fig.text(0.44,0.825,"Fine ciclo",fontsize=7)
-    fig.text(0.51,0.825,tNs.strftime("%Y-%m-%dT%H:%M:%S.000Z") if tNs else "",fontsize=7,fontweight="bold")
+    fig.text(0.51,0.825,_iso_ms(tNs),fontsize=7,fontweight="bold")
     fig.text(0.72,0.84,"Teorico [Sec]",fontsize=7); fig.text(0.80,0.84,str(pr.get("teorico_sec","-")),fontsize=7)
     fig.text(0.72,0.825,"Durata [Sec]",fontsize=7); fig.text(0.80,0.825,str(meta.get("dursec","-")),fontsize=7)
     fig.text(0.50,0.04,
@@ -413,30 +421,42 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     FORZ = pr.get("x_ticks_forza", list(range(44, 1496+1, 44)))
     VAC_SUP = pr.get("x_ticks_vac_sup", TV)
     VAC_INF = pr.get("x_ticks_vac_inf", TV)
+    # Asse del tempo adattato ai dati: niente dati tagliati fuori dal grafico.
+    # Con i file nativi le tacche seguono i tempi reali dei campioni
+    # (uno ogni tre), come nel report originale Persico.
+    _xmax = data_xmax(data)
+    _nt = meta.get("_native_times") or []
+    if len(_nt) > 3:
+        _nat = sorted({int(round(t)) for t in _nt[::3]})
+        TV = POS = FORZ = VAC_SUP = VAC_INF = extend_ticks(_nat, _xmax)
+    else:
+        TV, POS, FORZ = extend_ticks(TV, _xmax), extend_ticks(POS, _xmax), extend_ticks(FORZ, _xmax)
+        VAC_SUP, VAC_INF = extend_ticks(VAC_SUP, _xmax), extend_ticks(VAC_INF, _xmax)
 
     _cc_t_max = 0
     PS = dict(
         temp_y      = pr.get("temp_y",   (100,160)),
         temp_yticks = pr.get("temp_yticks",[100,110,120,130,140,150,160]),
         temp_range  = pr.get("temp_range", (130, 150)),
-        tss         = pr.get("temp_set_sup", 130.0),
-        tsi         = pr.get("temp_set_inf", 128.0),
+        # Setpoint letto dai file (colonna SP dei nativi), altrimenti dal profilo
+        tss         = setpoint_of(data, ["TS1","TS2","TS3","TS4","TS5"], pr.get("temp_set_sup", 130.0)),
+        tsi         = setpoint_of(data, ["TI1","TI2","TI3","TI4","TI5"], pr.get("temp_set_inf", 128.0)),
         forza_y     = pr.get("forza_y",  (6000,6800)),
         forza_yticks= pr.get("forza_yticks",[6000,6100,6200,6300,6400,6500,6600,6700,6800]),
         forza_range = pr.get("forza_range", (6250, 6750)),
-        spc         = pr.get("forza_spc", 6500.0),
+        spc         = setpoint_of(data, ["FC"], pr.get("forza_spc", 6500.0)),
         vuoto_y     = pr.get("vuoto_y",  (-1000,0)),
         vuoto_yticks= pr.get("vuoto_yticks",[-1000,-900,-800,-700,-600,-500,-400,-300,-200,-100,0]),
         vuoto_range = pr.get("vuoto_range", (-1000, -200)))
     def gs(p):
         if p not in data: return [],[]
-        pts=sorted(data[p]); return [x[0] for x in pts],[x[1] for x in pts]
+        pts=sorted(data[p]); return break_gaps([x[0] for x in pts],[x[1] for x in pts])
     _skip_s = pr.get("skip_seconds", 0)
     def gs_skip(p):
         if p not in data: return [],[]
         pts=[x for x in sorted(data[p]) if x[0] >= _skip_s]
         if not pts: return [],[]
-        return [x[0] for x in pts],[x[1] for x in pts]
+        return break_gaps([x[0] for x in pts],[x[1] for x in pts])
     FW,FH = 8.27,11.69; L,W = 0.18,0.64
 
     # -- Pag.1: copertina + temperatura sup + inf ------------------------------
@@ -476,7 +496,8 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     fig = plt.figure(figsize=(FW,FH), facecolor="white")
     _persico_v8_hdr(fig, meta, pr, logo_path)
     ax_p=fig.add_axes([L,0.48,W,0.28]); ax_f=fig.add_axes([L,0.11,W,0.28])
-    _py,_pticks,_pdec = _posiz_y_auto(data)
+    # scala calcolata solo sulla parte visibile (dal primo tick in poi)
+    _py,_pticks,_pdec = _posiz_y_auto(data, x_min=max(POS[0], _skip_s))
     _persico_v8_setup_ax(ax_p,"Posizione piano (mm) - Grafico","[mm]",_py,_pticks,POS,"none")
     # Sovrascrive formatter con la precisione calcolata sul passo reale
     ax_p.yaxis.set_major_formatter(plt.FuncFormatter(
@@ -545,6 +566,10 @@ def _parse_native_pack(native_paths, stampo_name=""):
             except Exception: continue
         return pts
     data = {}; meta_patch = {}
+    # File rovinati (contenuto binario): non si usano, l'avviso lo da' check_cycle
+    native_paths = {k: v for k, v in native_paths.items() if not is_unreadable(v)}
+    if native_paths:
+        meta_patch["_has_native"] = True
     if "DATI_GENERALI" in native_paths:
         with open(native_paths["DATI_GENERALI"], encoding="utf-8", errors="replace") as f:
             dg = [l.strip() for l in f.readlines()]
@@ -566,9 +591,40 @@ def _parse_native_pack(native_paths, stampo_name=""):
                 filtered = all_parts
             if filtered:
                 meta_patch["partite"] = " / ".join(filtered)
-        if len(dg) >= 9:
-            try: meta_patch["tsraw"] = dg[8].rstrip("Z").split(".")[0].replace("T"," ")
+        # Righe DATI_GENERALI: 7 = data fine ciclo (30_11_2026_15_09_49),
+        # 8 = durata totale [s] (comprende le operazioni dell'operatore),
+        # 9/10 = inizio/fine ciclo. Il report originale Persico usa questi valori.
+        def _dg_iso(s):
+            s = s.strip().rstrip("Z")
+            for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S"):
+                try: return _dt.strptime(s, fmt)
+                except Exception: pass
+            return None
+        if len(dg) >= 7 and dg[6]:
+            meta_patch["tsraw"] = dg[6]
+            try:
+                meta_patch["report_generato"] = _dt.strptime(dg[6], "%d_%m_%Y_%H_%M_%S").strftime("%d/%m/%Y %H:%M")
             except Exception: pass
+        if len(dg) >= 8:
+            try: meta_patch["dursec"] = int(round(float(dg[7].replace(",", "."))))
+            except Exception: pass
+        if len(dg) >= 10:
+            t0 = _dg_iso(dg[8]); t1 = _dg_iso(dg[9])
+            if t0: meta_patch["tsstart"] = t0
+            if t1: meta_patch["tsend"] = t1
+    for _k in ("FORZA", "POSIZIONE", "TEMPS_SUP", "TEMPS_INF", "VUOTO_SUP", "VUOTO_INF"):
+        if _k in native_paths:
+            try:
+                _, _r = _read_wide(native_paths[_k])
+                _tt = []
+                for _row in _r:
+                    try: _tt.append(float(_row.get("Time", "")))
+                    except Exception: pass
+                if _tt:
+                    meta_patch["_native_times"] = _tt
+                    break
+            except Exception:
+                pass
     if "FORZA" in native_paths:
         _, rows = _read_wide(native_paths["FORZA"])
         # Legge F1÷F4 (sensori singoli) e FC (forza combinata con setpoint SPC)
@@ -632,7 +688,7 @@ def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None,
         here=os.path.dirname(os.path.abspath(csv_path))
         candidate=os.path.join(here,"lamborghini_logo.png")
         if os.path.exists(candidate): logo_path=candidate
-    pr=_PROFILES[stampo_name]
+    pr=dict(_PROFILES[stampo_name])
     if preloaded_data is not None and preloaded_meta is not None:
         data, meta = preloaded_data, preloaded_meta
     else:
@@ -644,6 +700,14 @@ def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None,
         data={k:[(s,v,st,sp) for s,v,st,sp in pts if _ts0<=s<=_ts1] for k,pts in data.items()}
         data={k:v for k,v in data.items() if v}
     FW,FH=8.27,11.69; L,W,MID,BOT,H=0.10,0.87,0.490,0.055,0.375
+    if not pr.get("persico"):
+        # Asse del tempo allungato se il ciclo dura piu' del previsto
+        _xm = data_xmax(data)
+        if _xm and pr.get("x_ticks") and _xm > pr["x_max"]:
+            pr["x_ticks"] = extend_ticks(pr["x_ticks"], _xm); pr["x_max"] = pr["x_ticks"][-1]
+        # Setpoint temperature dalla colonna Setpoint del CSV, se presente
+        pr["temp_set_sup"] = setpoint_of(data, [f"TS{i}" for i in range(1,9)], pr["temp_set_sup"])
+        pr["temp_set_inf"] = setpoint_of(data, [f"TI{i}" for i in range(1,9)], pr["temp_set_inf"])
     with PdfPages(output_path) as pdf:
         if pr.get("persico"):
             _persico_v8_pages(pdf, data, meta, pr, logo_path=logo_path)
