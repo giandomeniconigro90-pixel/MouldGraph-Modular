@@ -1,5 +1,7 @@
 # Costruisce MouldGraph.exe su Windows.
 # - Quando pubblichi una release su GitHub: l'exe viene allegato alla release.
+# - Caricando un tag "v..." (es. v2.0-beta1) da qualsiasi branch: viene creata
+#   una release di prova (pre-release) con l'exe allegato.
 # - Avvio manuale (tab Actions -> "Build exe" -> Run workflow): l'exe si scarica
 #   dalla pagina dell'esecuzione, sezione "Artifacts".
 name: Build exe
@@ -7,6 +9,8 @@ name: Build exe
 on:
   release:
     types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -45,3 +49,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" dist/MouldGraph.exe --clobber
+
+      - name: Crea release di prova dal tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "MouldGraph $TAG" \
+              --notes "Versione di prova costruita automaticamente dal tag $TAG."
+          fi
+          gh release upload "$TAG" dist/MouldGraph.exe --clobber

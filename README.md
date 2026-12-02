@@ -22,6 +22,7 @@ Automatico su GitHub (`.github/workflows/build-exe.yml`):
 
 - pubblicando una **release** (es. `v2.0`) l'exe `MouldGraph.exe` viene costruito su
   Windows e allegato alla release dopo qualche minuto;
+- caricando un tag `v...` (es. `v2.0-beta1`) anche da un branch: release di prova con l'exe;
 - in alternativa: tab **Actions** -> **Build exe** -> **Run workflow**; l'exe si scarica
   dalla pagina dell'esecuzione, sezione *Artifacts*.
 
