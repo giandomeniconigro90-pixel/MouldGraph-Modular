@@ -2,6 +2,8 @@
 # - Quando pubblichi una release su GitHub: l'exe viene allegato alla release.
 # - Caricando un tag "v..." (es. v2.0-beta1) da qualsiasi branch: viene creata
 #   una release di prova (pre-release) con l'exe allegato.
+# - Aggiornando un branch di lavoro (non main): l'exe si scarica dalla pagina
+#   dell'esecuzione, sezione "Artifacts".
 # - Avvio manuale (tab Actions -> "Build exe" -> Run workflow): l'exe si scarica
 #   dalla pagina dell'esecuzione, sezione "Artifacts".
 name: Build exe
@@ -11,6 +13,14 @@ on:
     types: [published]
   push:
     tags: ["v*"]
+    # Branch di lavoro: l'exe si scarica dalla pagina dell'esecuzione (Artifacts)
+    branches-ignore: [main, master]
+    paths:
+      - "mouldgraph/**"
+      - "avvia_mouldgraph.py"
+      - "MouldGraph.spec"
+      - "requirements.txt"
+      - ".github/workflows/build-exe.yml"
   workflow_dispatch:
 
 permissions:
@@ -51,7 +61,7 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" dist/MouldGraph.exe --clobber
 
       - name: Crea release di prova dal tag
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
