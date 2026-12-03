@@ -448,6 +448,27 @@ def _posiz_y_auto(data, x_min=None):
     return (y0, y1), ticks, dec
 
 
+def persico_x_start(group, pr, meta):
+    """Secondo da cui parte il grafico nel PDF Persico (None per gli altri
+    impianti). Usato anche dall'anteprima, cosi' mostra la stessa cosa del PDF
+    (ad es. senza il picco di posizione a t=0 che il PDF non disegna)."""
+    if not pr.get("persico"):
+        return None
+    nt = (meta or {}).get("_native_times") or []
+    skip = pr.get("skip_seconds", 0)
+    if len(nt) > 3:
+        base = int(round(min(nt)))
+    elif group == "posiz":
+        base = pr.get("x_ticks_pos", [11])[0]
+    elif str(group).startswith("forza"):
+        base = pr.get("x_ticks_forza", [44])[0]
+    else:
+        base = pr.get("x_ticks_tv", [44])[0]
+    if group == "posiz" or str(group).startswith("forza"):
+        base = max(base, skip)
+    return base
+
+
 def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     import matplotlib.patches as _mp
     CT1,CT2,CT3,CT4 = "#e5672c","#828282","#407da5","#e7b73b"

@@ -14,7 +14,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from ..constants import COLORS
 from ..csv_validation import _autodetect_profile, _validate_csv
 from ..pdf_front_firewall import detect_csv_type, generate_front_firewall_pdf
-from ..pdf_lamborghini import _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
+from ..pdf_lamborghini import persico_x_start, _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
 from ..pdf_plant import _PRESSA_STAMPI, _PROFILES, _SERIES_COLORS
 from ..cycle_check import check_cycle, out_of_scale, ERR
 
@@ -376,7 +376,11 @@ class GraficiMixin:
         if not self._grafici_data: return
         selected = {p for p, v in self._grafici_param_vars.items() if v.get()}
         _preview_data = self._grafici_merged_data or self._grafici_data
+        _pr = _PROFILES.get(self._grafici_stampo_var.get(), {})
+        _meta = self._grafici_merged_meta or self._grafici_meta or {}
         for key, (fig, canvas, params) in self._grafici_canvases.items():
+            # Persico: stessa partenza del PDF (niente picco iniziale a t=0)
+            _x0 = persico_x_start(key, _pr, _meta)
             fig.clear()
             ax = fig.add_subplot(111)
             ax.set_facecolor("#22263a")
@@ -389,8 +393,10 @@ class GraficiMixin:
                 ys = [p[1] for p in pts]
                 # Salta serie con tutti i valori a zero (sensori non collegati)
                 if all(abs(v) < 0.001 for v in ys): continue
-                pts = sorted(pts); ys = [p[1] for p in pts]
-                xs, ys = ([p[0] for p in pts], ys)
+                pts = sorted(pts)
+                if _x0 is not None:
+                    pts = [p for p in pts if p[0] >= _x0 - 0.5] or pts
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
                 ax.plot(xs, ys, color=_SERIES_COLORS.get(param, "#6c63ff"),
                         lw=1.0, label=param)
                 has_data = True
