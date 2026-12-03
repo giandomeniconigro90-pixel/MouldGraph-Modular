@@ -52,11 +52,15 @@ def _pdf_parse_csv(filepath):
             try: return datetime.strptime(s, fmt)
             except Exception: pass
         return None
-    t0 = None; data = defaultdict(list); tslist = []
+    data = defaultdict(list); tslist = []
+    # Tempo zero = primo istante registrato (anche se non e' la prima riga:
+    # nei CSV Cannon le temperature partono un secondo prima delle altre).
+    _all = [pt(r.get("Timestamp", "")) for r in rows]
+    _all = [t for t in _all if t is not None]
+    t0 = min(_all) if _all else None
     for r in rows:
         ts = pt(r.get("Timestamp", ""))
         if ts is None: continue
-        if t0 is None: t0 = ts
         tslist.append(ts); sec = (ts - t0).total_seconds()
         try: val = float(r.get("Valore", "").replace(",", "."))
         except Exception: continue
@@ -67,7 +71,12 @@ def _pdf_parse_csv(filepath):
         data[r.get("Parametro", "").strip()].append((sec, val, step, sp))
     tss = tslist[0] if tslist else None; tse = tslist[-1] if tslist else None
     dur = int((tse - tss).total_seconds()) if tss and tse else 0
-    meta = {"idciclo": rows[0].get("IdCiclo", "") if rows else "",
+    _po = []
+    for r in rows:
+        k = (r.get("Partita", ""), r.get("Materiale", ""))
+        if k[0] and k not in _po: _po.append(k)
+    meta = {"partite_ord": [a for a, _ in _po], "materiali_ord": [b for _, b in _po],
+            "idciclo": rows[0].get("IdCiclo", "") if rows else "",
             "partite": ", ".join(sorted(set(r.get("Partita", "") for r in rows))),
             "operatore": rows[0].get("Operatore", "") if rows else "",
             "materiale": ", ".join(sorted(set(r.get("Materiale", "") for r in rows))),
@@ -342,7 +351,7 @@ def _persico_v8_hdr(fig, meta, pr, logo_path=None):
     fig.text(0.72,0.84,"Teorico [Sec]",fontsize=7); fig.text(0.80,0.84,str(pr.get("teorico_sec","-")),fontsize=7)
     fig.text(0.72,0.825,"Durata [Sec]",fontsize=7); fig.text(0.80,0.825,str(meta.get("dursec","-")),fontsize=7)
     fig.text(0.50,0.04,
-        "Copyright (c) 2023 Automobili Lamborghini S.p.A., societa ad azionista unico parte del Gruppo Audi.\n"
+        "Copyright \u00a9 2023 Automobili Lamborghini S.p.A., societa' ad azionista unico parte del Gruppo Audi.\n"
         "Tutti i diritti riservati. P.IVA n. 00591801204",
         fontsize=7.5,ha="center",va="bottom",color="#111",linespacing=1.6,fontweight="bold")
 
@@ -668,7 +677,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     _persico_fit_x(ax_p, _nt[0] if _nt else None)
     _persico_xlabels(ax_p, _lbl_a)
     h,l=ax_p.get_legend_handles_labels(); _persico_v8_cleg(ax_p,h,l,False)
-    _persico_v8_setup_ax(ax_f,"Forza (kN) - Grafico","[kN]",
+    _persico_v8_setup_ax(ax_f,"Forza (kN) - Grafico","[kn]",
                          PS["forza_y"],PS["forza_yticks"],FORZ,"forza", PS["forza_range"])
     ax_f.axhline(PS["spc"],color=CT1,lw=1.2,label="SPC",zorder=3)
     # Usa FC se disponibile (nativi caricati), altrimenti F1 come fallback (solo CSV)
@@ -758,7 +767,7 @@ def _parse_native_pack(native_paths, stampo_name=""):
             else:
                 filtered = all_parts
             if filtered:
-                meta_patch["partite"] = " / ".join(filtered)
+                meta_patch["partite"] = "/".join(filtered)  # come nel report originale
         # Righe DATI_GENERALI: 7 = data fine ciclo (30_11_2026_15_09_49),
         # 8 = durata totale [s] (comprende le operazioni dell'operatore),
         # 9/10 = inizio/fine ciclo. Il report originale Persico usa questi valori.
@@ -851,7 +860,7 @@ def _filter_partite(partite_str, stampo_name):
         filtered = [p for p in parts if "SD" in p.upper() or "SS" in p.upper()]
     else:
         return partite_str
-    return " / ".join(filtered) if filtered else partite_str
+    return "/".join(filtered) if filtered else partite_str
 
 
 def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None, filter_params=None, t_start=None, t_end=None, preloaded_data=None, preloaded_meta=None):
@@ -882,6 +891,10 @@ def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None,
     with PdfPages(output_path) as pdf:
         if pr.get("persico"):
             _persico_v8_pages(pdf, data, meta, pr, logo_path=logo_path)
+        elif "Cannon" in pr.get("pressa", ""):
+            from .pdf_cannon import cannon_pages
+            _lp = logo_path or os.path.join(_APP_DIR, "lamborghini_logo.png")
+            cannon_pages(pdf, data, meta, pr, logo_path=_lp)
         else:
             fig=plt.figure(figsize=(FW,FH),facecolor="white")
             _pdf_hdr_p1(fig,meta,pr,1,logo_path=logo_path); pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)

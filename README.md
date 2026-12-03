@@ -53,6 +53,7 @@ L'exe finisce in `dist/`.
 | `mouldgraph/csv_validation.py` | Validazione CSV e riconoscimento profilo |
 | `mouldgraph/pdf_plant.py` | Report PDF plant (profili presse/stampi) |
 | `mouldgraph/pdf_lamborghini.py` | Report PDF Lamborghini / Persico v8, pacchetti nativi |
+| `mouldgraph/pdf_cannon.py` | Report PDF Cannon, impaginato come gli originali del fornitore |
 | `mouldgraph/pdf_front_firewall.py` | Report PDF Front Firewall e riconoscimento tipo CSV |
 | `mouldgraph/constants.py` | Colori e costanti condivise |
 | `mouldgraph/serial_support.py` | Supporto opzionale pyserial |
@@ -78,6 +79,7 @@ e mostra gli avvisi nel pannello a sinistra, prima di generare il PDF
 - buchi nei dati, ciclo piu' corto/lungo del solito, vuoto non rilasciato a fine ciclo;
 - partita che cambia durante il ciclo, piu' cicli nello stesso file;
 - vuoto insufficiente (Persico);
+- forza fuori dai limiti (Set +/- tolleranza) per gran parte del ciclo;
 - file nativi illeggibili o di un ciclo diverso dal CSV;
 - valori fuori dalla scala del grafico (quindi non visibili nel PDF).
 

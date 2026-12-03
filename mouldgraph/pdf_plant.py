@@ -50,7 +50,7 @@ _PROFILES = {
     "forza_y":(0,13000),"forza_yticks":[0,2600,5200,7800,10400,13000],"forza_delta":1000,
     "posiz_y":(-6.0,6.0),"posiz_yticks":[-6,-3.6,-1.2,1.2,3.6,6.0],
     "vuoto_y":(-1.0,1.0),"vuoto_yticks":[-1.0,-0.6,-0.2,0.2,0.6,1.0],
-    "vuoto_bg_xmax_inf":1100,"vuoto_bg_ymax_inf":-0.2, "vuoto_no_bg_sup":True,
+    "vuoto_bg_xmax_inf":1100,"vuoto_bg_ymax_inf":-0.2, "vuoto_no_bg_sup":True, "vuoto_band":"inf",
     "x_ticks":[0,174,348,522,696,870,1044,1218,1392,1566,1740],"x_max":1740,
     "forza_legend_loc":"upper left","pressa":"Cannon 5000T","persico":False},
 "Tub Floor Shell":{"ricetta":"Tub Floor Shell - Ciclo nuovo","temp_set_sup":129.0,"temp_set_inf":130.0,
