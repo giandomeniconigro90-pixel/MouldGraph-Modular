@@ -19,10 +19,9 @@ from ..pdf_plant import _PRESSA_STAMPI, _PROFILES, _SERIES_COLORS
 from ..cycle_check import check_cycle, out_of_scale, break_gaps, ERR
 
 
-# File locali dell'app (note per ciclo, sonde escluse per stampo)
+# File locali dell'app (note per ciclo)
 _CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".mouldgraph")
 _NOTES_FILE = os.path.join(_CONFIG_DIR, "note_cicli.json")
-_PROBES_FILE = os.path.join(_CONFIG_DIR, "sonde_escluse.json")
 
 
 def _load_json(path):
@@ -229,7 +228,6 @@ class GraficiMixin:
         ctk.CTkLabel(self._grafici_params_container, text="FILTRO PARAMETRI",
                      font=("Segoe UI",11,"bold"),
                      text_color=COLORS["accent"]).pack(anchor="w", padx=8, pady=(8,4))
-        excluded = set(_load_json(_PROBES_FILE).get(self._grafici_stampo_var.get(), []))
         ctk.CTkLabel(self._grafici_params_container,
                      text="Togli la spunta alle sonde da escludere dal PDF.\n"
                           "Il valore accanto è la media sul ciclo.",
@@ -257,7 +255,7 @@ class GraficiMixin:
                 row.pack(fill="x", padx=6, pady=2)
                 ctk.CTkFrame(row, width=11, height=11, fg_color=color,
                              corner_radius=2).pack(side="left", padx=(6,5))
-                var = tk.BooleanVar(value=param not in excluded)
+                var = tk.BooleanVar(value=True)
                 self._grafici_param_vars[param] = var
                 _txt = param; _tcol = COLORS["text"]
                 if param in means:
@@ -301,14 +299,7 @@ class GraficiMixin:
 
 
     def _grafici_on_param_toggle(self):
-        """Ricorda le sonde escluse per questo stampo e aggiorna anteprima/avvisi."""
-        stampo = self._grafici_stampo_var.get()
-        temps = {p for k, _t, _e, ps in self._grafici_groups if k in ("temp_sup", "temp_inf") for p in ps}
-        excl = sorted(p for p, v in self._grafici_param_vars.items() if p in temps and not v.get())
-        store = _load_json(_PROBES_FILE)
-        if store.get(stampo, []) != excl:
-            store[stampo] = excl
-            _save_json(_PROBES_FILE, store)
+        """Aggiorna anteprima e avvisi quando si spunta/toglie un parametro."""
         self._grafici_schedule_update()
         self._grafici_show_warnings()
 

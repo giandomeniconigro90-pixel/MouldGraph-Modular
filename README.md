@@ -82,8 +82,8 @@ e mostra gli avvisi nel pannello a sinistra, prima di generare il PDF
 - valori fuori dalla scala del grafico (quindi non visibili nel PDF).
 
 In rosso i problemi che rendono il grafico non affidabile: in quel caso l'app chiede
-conferma prima di generare il PDF. Accanto a ogni sonda c'e' la media sul ciclo; le
-sonde escluse vengono ricordate per stampo in `~/.mouldgraph/sonde_escluse.json`.
+conferma prima di generare il PDF. Accanto a ogni sonda c'e' la media sul ciclo; a ogni
+apertura di un CSV tutte le sonde partono spuntate e si tolgono a mano quelle da escludere.
 Le note per ciclo sono salvate in `~/.mouldgraph/note_cicli.json`.
 
 ## Problemi noti
