@@ -369,13 +369,15 @@ def _persico_v8_setup_ax(ax, title, unit, ylim, yticks, xticks, bg_type="none", 
     ax.text(0.995,0.04,"[Sec]",transform=ax.transAxes,fontsize=7.5,ha="right",va="bottom",color="#444")
 
 
-def _persico_fit_x(ax):
+def _persico_fit_x(ax, x_start=None):
     """Asse del tempo stretto sui dati, come nei report originali Persico:
     la linea parte dal bordo sinistro e finisce su quello destro, senza spazi
     vuoti. Le tacche mantengono il passo originale (es. 44 s) e partono dal
     primo punto visibile."""
     ticks = list(ax.get_xticks())
     x0, _x1 = ax.get_xlim()
+    if x_start is not None:
+        x0 = x_start - 0.5
     xs = []
     for ln in ax.get_lines():
         xd = ln.get_xdata()
@@ -479,6 +481,8 @@ def persico_x_start(group, pr, meta):
     skip = pr.get("skip_seconds", 0)
     if len(nt) > 3:
         base = int(round(min(nt)))
+    elif pr.get("native_t0"):
+        return float(pr["native_t0"])
     elif group == "posiz":
         base = pr.get("x_ticks_pos", [11])[0]
     elif str(group).startswith("forza"):
@@ -488,6 +492,52 @@ def persico_x_start(group, pr, meta):
     if group == "posiz" or str(group).startswith("forza"):
         base = max(base, skip)
     return base
+
+
+def _native_grid(data, meta, pr):
+    """Tempi dei campioni come nei file nativi Persico (uno ogni
+    native_step secondi a partire da native_t0, es. 44,5 / 58,5 / 72,5 ...
+    per il Front Firewall). Se i nativi non sono caricati, ricampiona i dati
+    del CSV su questi tempi, cosi' il PDF viene come quello di Persico.
+    Restituisce (data, tempi)."""
+    nt = (meta or {}).get("_native_times") or []
+    if len(nt) > 3:
+        # nativi caricati: le serie che vengono dal CSV (es. T2..T4) si
+        # portano sugli stessi tempi dei nativi
+        grid = sorted(nt)
+    else:
+        t0, step = pr.get("native_t0"), pr.get("native_step")
+        xmax = data_xmax(data)
+        if not t0 or not step or xmax is None or xmax <= t0:
+            return data, []
+        grid = []
+        t = float(t0)
+        while t <= xmax + 1e-6:
+            grid.append(round(t, 3)); t += step
+    import bisect
+    out = {}
+    for k, pts in data.items():
+        pts = sorted(p for p in pts if isinstance(p[1], (int, float)))
+        if len(pts) < 2:
+            out[k] = pts; continue
+        xs = [p[0] for p in pts]
+        res = []
+        for g in grid:
+            if g < xs[0] or g > xs[-1]:
+                continue
+            i = bisect.bisect_left(xs, g)
+            if i < len(xs) and xs[i] == g:
+                a = b = pts[i]
+            else:
+                a, b = pts[i - 1], pts[i]
+            if b[0] == a[0]:
+                v = a[1]
+            else:
+                v = a[1] + (b[1] - a[1]) * (g - a[0]) / (b[0] - a[0])
+            near = a if abs(g - a[0]) <= abs(b[0] - g) else b
+            res.append((g, v) + tuple(near[2:]))
+        out[k] = res or pts
+    return out, grid
 
 
 def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
@@ -502,11 +552,16 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     # Asse del tempo adattato ai dati: niente dati tagliati fuori dal grafico.
     # Con i file nativi le tacche seguono i tempi reali dei campioni
     # (uno ogni tre), come nel report originale Persico.
+    data, _nt = _native_grid(data, meta, pr)
     _xmax = data_xmax(data)
-    _nt = meta.get("_native_times") or []
     if len(_nt) > 3:
-        _nat = sorted({int(round(t)) for t in _nt[::3]})
-        TV = POS = FORZ = VAC_SUP = VAC_INF = extend_ticks(_nat, _xmax)
+        # Come nel report Persico: un'etichetta ogni 3 campioni. Nei grafici
+        # di posizione e vuoto superiore si parte dal 1o campione, in
+        # temperature, forza e vuoto inferiore dal 3o (Excel li sfalsa).
+        _a = sorted({int(round(t)) for t in _nt[0::3]})
+        _b = sorted({int(round(t)) for t in _nt[2::3]})
+        POS = VAC_SUP = _a
+        TV = FORZ = VAC_INF = _b
     else:
         TV, POS, FORZ = extend_ticks(TV, _xmax), extend_ticks(POS, _xmax), extend_ticks(FORZ, _xmax)
         VAC_SUP, VAC_INF = extend_ticks(VAC_SUP, _xmax), extend_ticks(VAC_INF, _xmax)
@@ -558,7 +613,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT1,CT3,CT2,CT4],["TS1","TS3","TS2","TS4"]):
         xs,ys=gs(col)
         if xs: ax_ts.plot(xs,ys,color=c,lw=1.2,label=col.replace("TS","T"),zorder=4)
-    _persico_fit_x(ax_ts)
+    _persico_fit_x(ax_ts, _nt[0] if _nt else None)
     h,l=ax_ts.get_legend_handles_labels(); _persico_v8_cleg(ax_ts,h,l,True)
     
     _persico_v8_setup_ax(ax_ti,"Temperatura semistampo inferiore (°C) - Grafico",
@@ -567,7 +622,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT3,CT1,CT2,CT4],["TI3","TI1","TI2","TI4"]):
         xs,ys=gs(col)
         if xs: ax_ti.plot(xs,ys,color=c,lw=1.2,label=col.replace("TI","T"),zorder=4)
-    _persico_fit_x(ax_ti)
+    _persico_fit_x(ax_ti, _nt[0] if _nt else None)
     h,l=ax_ti.get_legend_handles_labels(); _persico_v8_cleg(ax_ti,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -586,7 +641,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT3,CT1,CT2,CT4],["P1","P2","P3","P4"]):
         xs,ys=gs_skip(col)
         if xs: ax_p.plot(xs,ys,color=c,lw=1.2,label=col,zorder=4)
-    _persico_fit_x(ax_p)
+    _persico_fit_x(ax_p, _nt[0] if _nt else None)
     h,l=ax_p.get_legend_handles_labels(); _persico_v8_cleg(ax_p,h,l,False)
     _persico_v8_setup_ax(ax_f,"Forza (kN) - Grafico","[kN]",
                          PS["forza_y"],PS["forza_yticks"],FORZ,"forza", PS["forza_range"])
@@ -594,7 +649,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     # Usa FC se disponibile (nativi caricati), altrimenti F1 come fallback (solo CSV)
     xs,ys=gs_skip("FC") if "FC" in data else gs_skip("F1")
     if xs: ax_f.plot(xs,ys,color=CSP,lw=1.2,label="FC",zorder=4)
-    _persico_fit_x(ax_f)
+    _persico_fit_x(ax_f, _nt[0] if _nt else None)
     h,l=ax_f.get_legend_handles_labels(); _persico_v8_cleg(ax_f,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -608,14 +663,14 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT1,CT2],["VS1","VS2"]):
         xs,ys=gs(col)
         if xs: ax_vs.plot(xs,ys,color=c,lw=1.2,label=col.replace("VS","V"),zorder=4)
-    _persico_fit_x(ax_vs)
+    _persico_fit_x(ax_vs, _nt[0] if _nt else None)
     h,l=ax_vs.get_legend_handles_labels(); _persico_v8_cleg(ax_vs,h,l,True)
     _persico_v8_setup_ax(ax_vi,"Vuoto semistampo inferiore (mbar) - Grafico","[mbar]",
                          PS["vuoto_y"],PS["vuoto_yticks"],VAC_INF,"vuoto", PS["vuoto_range"])
     for c,col in zip([CT3,CT1],["VI1","VI2"]):
         xs,ys=gs(col)
         if xs: ax_vi.plot(xs,ys,color=c,lw=1.2,label=col.replace("VI","V"),zorder=4)
-    _persico_fit_x(ax_vi)
+    _persico_fit_x(ax_vi, _nt[0] if _nt else None)
     h,l=ax_vi.get_legend_handles_labels(); _persico_v8_cleg(ax_vi,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)

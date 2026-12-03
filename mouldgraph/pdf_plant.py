@@ -62,6 +62,7 @@ _PROFILES = {
     "x_ticks":[0,150,300,450,600,750,900,1050,1200,1350,1500],"x_max":1500,
     "forza_legend_loc":"upper left","pressa":"Cannon 5000T","persico":False},
 "Front Firewall":{"ricetta":"Front Firewall - Ciclo","pressa":"Persico 2500T","persico":True,
+    "native_t0":44.57,"native_step":14,
     "teorico_sec":2633,"temp_set_sup":130.0,"temp_set_inf":128.0,
     "temp_y":(95.0,165.0),"temp_yticks":[100,110,120,130,140,150,160],
     "forza_y":(5900,6900),"forza_yticks":[6000,6100,6200,6300,6400,6500,6600,6700,6800],
@@ -72,6 +73,7 @@ _PROFILES = {
     "forza_legend_loc":"lower right","temp_range":(120,140),"skip_seconds":8},
 
 "Central Cofango":{"ricetta":"Central Cofango - Ciclo","pressa":"Persico 2500T","persico":True,
+    "native_t0":34.6,"native_step":4,
     "teorico_sec":879,"temp_set_sup":142.0,"temp_set_inf":142.0,
     "temp_y":(100.0,160.0),"temp_yticks":[100,110,120,130,140,150,160],
     "forza_y":(3500,4300),"forza_yticks":[3500,3600,3700,3800,3900,4000,4100,4200,4300],
@@ -86,6 +88,7 @@ _PROFILES = {
     "forza_legend_loc":"lower right",
     "forza_range":(3750,4250)},
     "Side Cofango Inner":{"ricetta":"Side Cofango Inner - Ciclo","pressa":"Persico 2500T","persico":True,
+    "native_t0":35.45,"native_step":5,
         "teorico_sec":990,"temp_set_sup":142.0,"temp_set_inf":142.0,
         "temp_y":(100.0,160.0),"temp_yticks":[100,110,120,130,140,150,160],
         "forza_y":(3500,4300),"forza_yticks":[3500,3600,3700,3800,3900,4000,4100,4200,4300],
