@@ -369,6 +369,34 @@ def _persico_v8_setup_ax(ax, title, unit, ylim, yticks, xticks, bg_type="none", 
     ax.text(0.995,0.04,"[Sec]",transform=ax.transAxes,fontsize=7.5,ha="right",va="bottom",color="#444")
 
 
+def _persico_fit_x(ax):
+    """Asse del tempo stretto sui dati, come nei report originali Persico:
+    la linea parte dal bordo sinistro e finisce su quello destro, senza spazi
+    vuoti. Le tacche mantengono il passo originale (es. 44 s) e partono dal
+    primo punto visibile."""
+    ticks = list(ax.get_xticks())
+    x0, _x1 = ax.get_xlim()
+    xs = []
+    for ln in ax.get_lines():
+        xd = ln.get_xdata()
+        if len(xd) > 2:  # le linee orizzontali (setpoint) hanno 2 punti
+            xs.extend(float(x) for x in xd if x == x and x >= x0)
+    if not xs or len(ticks) < 2:
+        return
+    left, right = min(xs), max(xs)
+    if right <= left:
+        return
+    step = ticks[1] - ticks[0]
+    if ticks[0] < left - 0.5:
+        n = int((right - left) // step) + 1
+        ticks = [int(round(left + i * step)) for i in range(n)]
+    else:
+        ticks = [t for t in ticks if t <= right + 0.5]
+    ax.set_xlim(left, right)
+    ax.set_xticks(ticks)
+    plt.setp(ax.get_xticklabels(), rotation=90, fontsize=6)
+
+
 def _persico_v8_cleg(ax, handles, labels, badge_ok=False):
     """Leggenda sotto il grafico in coordinate assolute di figura."""
     import matplotlib.patches as _mp
@@ -488,6 +516,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT1,CT3,CT2,CT4],["TS1","TS3","TS2","TS4"]):
         xs,ys=gs(col)
         if xs: ax_ts.plot(xs,ys,color=c,lw=1.2,label=col.replace("TS","T"),zorder=4)
+    _persico_fit_x(ax_ts)
     h,l=ax_ts.get_legend_handles_labels(); _persico_v8_cleg(ax_ts,h,l,True)
     
     _persico_v8_setup_ax(ax_ti,"Temperatura semistampo inferiore (°C) - Grafico",
@@ -496,6 +525,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT3,CT1,CT2,CT4],["TI3","TI1","TI2","TI4"]):
         xs,ys=gs(col)
         if xs: ax_ti.plot(xs,ys,color=c,lw=1.2,label=col.replace("TI","T"),zorder=4)
+    _persico_fit_x(ax_ti)
     h,l=ax_ti.get_legend_handles_labels(); _persico_v8_cleg(ax_ti,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -513,6 +543,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT3,CT1,CT2,CT4],["P1","P2","P3","P4"]):
         xs,ys=gs_skip(col)
         if xs: ax_p.plot(xs,ys,color=c,lw=1.2,label=col,zorder=4)
+    _persico_fit_x(ax_p)
     h,l=ax_p.get_legend_handles_labels(); _persico_v8_cleg(ax_p,h,l,False)
     _persico_v8_setup_ax(ax_f,"Forza (kN) - Grafico","[kN]",
                          PS["forza_y"],PS["forza_yticks"],FORZ,"forza", PS["forza_range"])
@@ -520,6 +551,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     # Usa FC se disponibile (nativi caricati), altrimenti F1 come fallback (solo CSV)
     xs,ys=gs_skip("FC") if "FC" in data else gs_skip("F1")
     if xs: ax_f.plot(xs,ys,color=CSP,lw=1.2,label="FC",zorder=4)
+    _persico_fit_x(ax_f)
     h,l=ax_f.get_legend_handles_labels(); _persico_v8_cleg(ax_f,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -533,12 +565,14 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     for c,col in zip([CT1,CT2],["VS1","VS2"]):
         xs,ys=gs(col)
         if xs: ax_vs.plot(xs,ys,color=c,lw=1.2,label=col.replace("VS","V"),zorder=4)
+    _persico_fit_x(ax_vs)
     h,l=ax_vs.get_legend_handles_labels(); _persico_v8_cleg(ax_vs,h,l,True)
     _persico_v8_setup_ax(ax_vi,"Vuoto semistampo inferiore (mbar) - Grafico","[mbar]",
                          PS["vuoto_y"],PS["vuoto_yticks"],VAC_INF,"vuoto", PS["vuoto_range"])
     for c,col in zip([CT3,CT1],["VI1","VI2"]):
         xs,ys=gs(col)
         if xs: ax_vi.plot(xs,ys,color=c,lw=1.2,label=col.replace("VI","V"),zorder=4)
+    _persico_fit_x(ax_vi)
     h,l=ax_vi.get_legend_handles_labels(); _persico_v8_cleg(ax_vi,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
