@@ -127,11 +127,12 @@ class GraficiMixin:
         self._grafici_native_lbl = ctk.CTkLabel(row2, text="",
                                                  font=("Segoe UI",10), text_color=COLORS["text2"])
         self._grafici_native_lbl.pack(side="left", padx=4)
-        ctk.CTkButton(row2, text="Logo (opzionale)", width=130, height=28,
+        ctk.CTkButton(row2, text="Logo PDF", width=130, height=28,
                       fg_color=COLORS["surface2"], hover_color=COLORS["border"],
                       text_color=COLORS["text"],
                       command=self._grafici_open_logo).pack(side="right", padx=10, pady=8)
-        self._grafici_logo_lbl = ctk.CTkLabel(row2, text="auto",
+        from ..logo import USER_LOGO
+        self._grafici_logo_lbl = ctk.CTkLabel(row2, text="salvato" if os.path.exists(USER_LOGO) else "auto",
                                                font=("Segoe UI",10), text_color=COLORS["text2"])
         self._grafici_logo_lbl.pack(side="right", padx=4)
         row3 = ctk.CTkFrame(top, fg_color="transparent")
@@ -885,8 +886,14 @@ class GraficiMixin:
     def _grafici_open_logo(self):
         path = filedialog.askopenfilename(filetypes=[("Immagini","*.png *.jpg *.jpeg"),("All files","*.*")])
         if not path: return
-        self._grafici_logo_path = path
-        self._grafici_logo_lbl.configure(text=os.path.basename(path), text_color=COLORS["text"])
+        # Il logo scelto resta salvato e viene usato in tutti i PDF (anche dopo un riavvio)
+        from ..logo import save_user_logo
+        try:
+            self._grafici_logo_path = save_user_logo(path)
+            self._grafici_logo_lbl.configure(text="salvato", text_color=COLORS["text"])
+        except Exception as e:
+            self._grafici_logo_path = path
+            self._grafici_logo_lbl.configure(text=f"Errore logo: {e}", text_color=COLORS["error"])
 
 
     def _grafici_generate(self):

@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 from .pdf_plant import _PC, _PROFILES
+from .logo import find_logo, draw_logo
 from .cycle_check import extend_ticks, data_xmax, setpoint_of, is_unreadable
 
 # Cartella dell'app (quella del launcher), dove il monolite cercava il logo.
@@ -228,13 +229,8 @@ def _pdf_vuoto(ax, data, params, setvals, title, labels, pr, ylabel="bar", bg_xm
 
 
 def _logo_ax(fig, logo_path):
+    if draw_logo(fig, [0.03, 0.912, 0.042, 0.045], find_logo(logo_path)): return
     ax = fig.add_axes([0.03, 0.912, 0.042, 0.045])
-    try:
-        import matplotlib.image as mpi
-        lp = logo_path or os.path.join(_APP_DIR, "lamborghini_logo.png")
-        if lp and os.path.exists(lp):
-            ax.imshow(mpi.imread(lp), aspect="auto"); ax.axis("off"); return
-    except Exception: pass
     ax.set_facecolor("#e0e0e0")
     ax.text(0.5,0.5,"LOGO",ha="center",va="center",fontsize=6,color="#888",transform=ax.transAxes)
     ax.axis("off")
@@ -327,15 +323,7 @@ def _iso_ms(ts):
 
 
 def _persico_v8_hdr(fig, meta, pr, logo_path=None):
-    import numpy as _np
-    from PIL import Image as _PIL
-    try:
-        lp = logo_path or os.path.join(_APP_DIR, "lamborghini_logo.png")
-        if not os.path.exists(lp): lp = lp.replace(".png", ".jpg")
-        if lp and os.path.exists(lp):
-            ax_l = fig.add_axes([0.18, 0.87, 0.08, 0.06], frameon=False)
-            ax_l.imshow(_np.array(_PIL.open(lp).convert("RGBA"))); ax_l.axis("off")
-    except Exception: pass
+    draw_logo(fig, [0.18, 0.87, 0.08, 0.06], find_logo(logo_path))
     fig.text(0.50,0.915,"automobili",fontsize=15,ha="center",va="center",style="italic",family="serif")
     fig.text(0.50,0.890,"Lamborghini",fontsize=24,ha="center",va="center",style="italic",family="serif",fontweight="bold")
     fig.text(0.50,0.870,"COMPRESSION MOULDING SYSTEM - CFK TECNOLOGY",fontsize=8,fontweight="bold",ha="center",va="top")
@@ -864,10 +852,7 @@ def _filter_partite(partite_str, stampo_name):
 
 
 def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None, filter_params=None, t_start=None, t_end=None, preloaded_data=None, preloaded_meta=None):
-    if logo_path is None:
-        here=os.path.dirname(os.path.abspath(csv_path))
-        candidate=os.path.join(here,"lamborghini_logo.png")
-        if os.path.exists(candidate): logo_path=candidate
+    logo_path = find_logo(logo_path, near=csv_path)
     pr=dict(_PROFILES[stampo_name]); pr["_nome"]=stampo_name
     if preloaded_data is not None and preloaded_meta is not None:
         data, meta = preloaded_data, preloaded_meta
@@ -893,8 +878,7 @@ def generate_lamborghini_pdf(csv_path, stampo_name, output_path, logo_path=None,
             _persico_v8_pages(pdf, data, meta, pr, logo_path=logo_path)
         elif "Cannon" in pr.get("pressa", ""):
             from .pdf_cannon import cannon_pages
-            _lp = logo_path or os.path.join(_APP_DIR, "lamborghini_logo.png")
-            cannon_pages(pdf, data, meta, pr, logo_path=_lp)
+            cannon_pages(pdf, data, meta, pr, logo_path=logo_path)
         else:
             fig=plt.figure(figsize=(FW,FH),facecolor="white")
             _pdf_hdr_p1(fig,meta,pr,1,logo_path=logo_path); pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)

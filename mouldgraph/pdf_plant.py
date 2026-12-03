@@ -139,17 +139,8 @@ def _plant_pdf_header(fig, title, subtitle, logo_path, page_num, total_pages,
     fig.add_artist(plt.Line2D(
         [0.03, 0.97], [0.997, 0.997],
         transform=fig.transFigure, color="#444", lw=1.0))
-    if logo_path and os.path.exists(logo_path):
-        try:
-            import matplotlib.image as _mpi
-            ax_l = fig.add_axes([0.03, 0.948, 0.055, 0.042], frameon=False)
-            ax_l.imshow(_mpi.imread(logo_path), aspect="auto")
-            ax_l.axis("off")
-            tx_x = 0.10
-        except Exception:
-            tx_x = 0.03
-    else:
-        tx_x = 0.03
+    from .logo import draw_logo, find_logo
+    tx_x = 0.10 if draw_logo(fig, [0.03, 0.948, 0.055, 0.042], find_logo(logo_path), anchor="W") else 0.03
     fig.text(tx_x, 0.978, title, fontsize=13, fontweight="bold", va="top", color="#111")
     fig.text(tx_x, 0.961, subtitle, fontsize=8.5, va="top", color="#555")
     fig.text(0.97, 0.978, f"Generato: {generated_at}",

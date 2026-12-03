@@ -1,7 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
+import os
 datas = []
+# logo dei PDF: se lamborghini_logo.png e' nella cartella del progetto viene incluso nell'exe
+for _lg in ("lamborghini_logo.png", "lamborghini_logo.jpg"):
+    if os.path.exists(_lg):
+        datas.append((_lg, "."))
 binaries = []
 hiddenimports = ['tkinter']
 tmp_ret = collect_all('customtkinter')

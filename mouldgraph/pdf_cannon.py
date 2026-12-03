@@ -124,13 +124,9 @@ def _plot(ax, xs, ys, col):
 
 
 def _cover(fig, meta, pr, logo_path):
-    try:
-        import matplotlib.image as mpi
-        if logo_path and os.path.exists(logo_path):
-            axl = fig.add_axes([_fx(28.3), _fy(73.7), _fx(77.1 - 28.3), (73.7 - 22.7) / PH])
-            axl.imshow(mpi.imread(logo_path), aspect="auto"); axl.axis("off")
-    except Exception:
-        pass
+    from .logo import draw_logo, find_logo
+    draw_logo(fig, [_fx(28.3), _fy(73.7), _fx(77.1 - 28.3), (73.7 - 22.7) / PH],
+              find_logo(logo_path), anchor="W")
     for i, (s, b) in enumerate([("Automobili Lamborghini", True), ("Via Modena, 12", False),
                                 ("140019 - Sant'Agata Bolognese (BO)", False),
                                 ("Tel.: +39 051 959.7611", False)]):
