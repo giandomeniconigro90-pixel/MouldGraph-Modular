@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Test dei controlli di affidabilita' del ciclo (dati sintetici)."""
-import math
 import os
 import sys
 import tempfile
@@ -8,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from mouldgraph.cycle_check import (break_gaps, extend_ticks, setpoint_of, check_cycle,
+from mouldgraph.cycle_check import (find_gaps, extend_ticks, setpoint_of, check_cycle,
                                     file_cycle_number, is_unreadable, out_of_scale, ERR, WARN)
 from mouldgraph.pdf_plant import _PROFILES
 
@@ -29,17 +28,14 @@ def _ts(sec):
 
 
 class GraphUtilsTests(unittest.TestCase):
-    def test_break_gaps_inserts_nan_only_on_gap(self):
+    def test_find_gaps_only_on_gap(self):
         xs = [0, 6, 12, 18, 24, 2000, 2006, 2012]
-        ox, oy = break_gaps(xs, [1] * len(xs))
-        self.assertEqual(sum(1 for y in oy if isinstance(y, float) and math.isnan(y)), 1)
-        self.assertEqual(len(ox), len(xs) + 1)
+        self.assertEqual(find_gaps(xs), [(24, 2000)])
 
-    def test_break_gaps_variable_sampling_cannon(self):
+    def test_find_gaps_variable_sampling_cannon(self):
         # 1 s in chiusura, 30 s a regime: nessun buco
         xs = list(range(0, 50)) + list(range(80, 1700, 30))
-        _, oy = break_gaps(xs, [1] * len(xs))
-        self.assertFalse(any(isinstance(y, float) and math.isnan(y) for y in oy))
+        self.assertEqual(find_gaps(xs), [])
 
     def test_extend_ticks(self):
         self.assertEqual(extend_ticks([44, 88, 132], 200)[-1], 220)

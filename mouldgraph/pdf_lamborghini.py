@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 from .pdf_plant import _PC, _PROFILES
-from .cycle_check import break_gaps, extend_ticks, data_xmax, setpoint_of, is_unreadable
+from .cycle_check import extend_ticks, data_xmax, setpoint_of, is_unreadable
 
 # Cartella dell'app (quella del launcher), dove il monolite cercava il logo.
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -120,7 +120,7 @@ def _pdf_temp(ax, data, params, setval, title, pr):
         if p in data:
             pts = sorted(data[p]); ys = [d[1] for d in pts]
             if not all(abs(v) < 0.01 for v in ys):
-                ax.plot(*break_gaps([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=p)
+                ax.plot(*([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=p)
                 continue
         # Dummy plot
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=p)
@@ -137,7 +137,7 @@ def _pdf_posiz(ax, data, params, pr):
         if p in data:
             pts = sorted(data[p])
             if pts:
-                ax.plot(*break_gaps([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=p)
+                ax.plot(*([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=p)
                 continue
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=p)
 
@@ -173,7 +173,7 @@ def _pdf_forza(ax, data, params, pr):
         if p in data:
             pts = sorted(data[p])
             if pts:
-                ax.plot(*break_gaps([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
+                ax.plot(*([d[0] for d in pts], [d[1] for d in pts]), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
                 continue
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=lbl)
 
@@ -209,7 +209,7 @@ def _pdf_vuoto(ax, data, params, setvals, title, labels, pr, ylabel="bar", bg_xm
         if p in data:
             pts = sorted(data[p]); ys = [d[1] for d in pts]
             if not all(abs(v) < 0.001 for v in ys):
-                ax.plot(*break_gaps([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
+                ax.plot(*([d[0] for d in pts], ys), color=_PC[i+1], lw=0.7, zorder=3, label=lbl)
                 continue
         # Dummy plot per la legenda se mancano i dati
         ax.plot([], [], color=_PC[i+1], lw=0.7, label=lbl)
@@ -458,13 +458,13 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         vuoto_range = pr.get("vuoto_range", (-1000, -200)))
     def gs(p):
         if p not in data: return [],[]
-        pts=sorted(data[p]); return break_gaps([x[0] for x in pts],[x[1] for x in pts])
+        pts=sorted(data[p]); return ([x[0] for x in pts],[x[1] for x in pts])
     _skip_s = pr.get("skip_seconds", 0)
     def gs_skip(p):
         if p not in data: return [],[]
         pts=[x for x in sorted(data[p]) if x[0] >= _skip_s]
         if not pts: return [],[]
-        return break_gaps([x[0] for x in pts],[x[1] for x in pts])
+        return ([x[0] for x in pts],[x[1] for x in pts])
     FW,FH = 8.27,11.69; L,W = 0.18,0.64
 
     # -- Pag.1: copertina + temperatura sup + inf ------------------------------

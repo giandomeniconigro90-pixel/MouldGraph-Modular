@@ -16,7 +16,7 @@ from ..csv_validation import _autodetect_profile, _validate_csv
 from ..pdf_front_firewall import detect_csv_type, generate_front_firewall_pdf
 from ..pdf_lamborghini import _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
 from ..pdf_plant import _PRESSA_STAMPI, _PROFILES, _SERIES_COLORS
-from ..cycle_check import check_cycle, out_of_scale, break_gaps, ERR
+from ..cycle_check import check_cycle, out_of_scale, ERR
 
 
 # File locali dell'app (note per ciclo)
@@ -390,7 +390,7 @@ class GraficiMixin:
                 # Salta serie con tutti i valori a zero (sensori non collegati)
                 if all(abs(v) < 0.001 for v in ys): continue
                 pts = sorted(pts); ys = [p[1] for p in pts]
-                xs, ys = break_gaps([p[0] for p in pts], ys)
+                xs, ys = ([p[0] for p in pts], ys)
                 ax.plot(xs, ys, color=_SERIES_COLORS.get(param, "#6c63ff"),
                         lw=1.0, label=param)
                 has_data = True

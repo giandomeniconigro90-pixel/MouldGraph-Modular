@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """Controlli di affidabilita' del ciclo e utilita' per i grafici.
 
-- break_gaps / extend_ticks: usati dai generatori PDF per non disegnare
-  linee finte sui buchi e non tagliare i dati fuori dall'asse del tempo.
+- extend_ticks: usato dai generatori PDF per non tagliare i dati fuori
+  dall'asse del tempo. Le linee sono sempre continue, come nei PDF originali:
+  i dati mancanti vengono solo segnalati negli avvisi (find_gaps).
 - check_cycle: elenco di avvisi in italiano semplice, mostrati nel tab
   Grafici prima di generare il PDF.
 """
@@ -43,21 +44,6 @@ def find_gaps(xs):
     """Ritorna [(x_prima, x_dopo)] per ogni buco nei dati."""
     th = gap_threshold(xs)
     return [(a, b) for a, b in zip(xs, xs[1:]) if b - a > th]
-
-
-def break_gaps(xs, ys):
-    """Inserisce NaN dove mancano dati, cosi' matplotlib interrompe la linea
-    invece di unire i due punti con una retta che non corrisponde a niente."""
-    if len(xs) < 3:
-        return list(xs), list(ys)
-    th = gap_threshold(xs)
-    ox, oy = [xs[0]], [ys[0]]
-    for i in range(1, len(xs)):
-        if xs[i] - xs[i - 1] > th:
-            ox.append((xs[i] + xs[i - 1]) / 2.0)
-            oy.append(float("nan"))
-        ox.append(xs[i]); oy.append(ys[i])
-    return ox, oy
 
 
 def extend_ticks(ticks, xmax):
