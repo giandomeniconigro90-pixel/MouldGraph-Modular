@@ -419,33 +419,54 @@ def _persico_v8_cleg(ax, handles, labels, badge_ok=False):
 
 
 def _posiz_y_auto(data, x_min=None):
-    """Calcola ylim, yticks e decimali corretti per il grafico posizione."""
+    """Scala Y della posizione calcolata come l'asse automatico di Excel
+    usato nei report originali Persico: parte da 0, passo "tondo" (1-2-5)
+    con al massimo 10 intervalli, massimo = primo multiplo del passo sopra
+    il valore piu' alto + 5%. Es. dati fino a 0,60 -> 0..0,7 passo 0,1;
+    fino a 0,45 -> 0..0,5 passo 0,05; fino a 0,145 -> 0..0,16 passo 0,02."""
     vals = [v for col in ["P1","P2","P3","P4"]
             for _sec,v,_st,_sp in data.get(col,[])
             if isinstance(v,(int,float)) and (x_min is None or _sec >= x_min)]
     if not vals:
-        return (-0.35,0.05), [-0.35,-0.30,-0.25,-0.20,-0.15,-0.10,-0.05,0.0,0.05], 2
-    mn,mx = min(vals),max(vals)
-    # Se tutti i valori sono negativi, ancora y1 a 0.0 (riferimento stampo chiuso)
-    if mx < 0:
-        y1 = 0.0
-        y0 = mn - max(abs(mn)*0.20, 0.005)
+        vals = [0.0, 0.5]
+    mn, mx = min(vals), max(vals)
+    if mx == mn:
+        mx = mn + 0.01
+    # Minimo: 0 come in Excel, a meno che i dati vadano sotto zero
+    # o siano tutti in una fascia stretta lontana dallo zero.
+    if mn >= 0 and (mx - mn) / mx > 1 / 6:
+        lo = 0.0
     else:
-        pad = max((mx-mn)*0.20, 0.005)
-        y0,y1 = mn-pad, mx+pad
-    rng   = y1-y0 or 0.01
-    # Step "bello": potenza di 10 scalata per avere più tick (~8-12 tick)
-    exp   = math.floor(math.log10(rng/8))
-    raw   = rng/8 / (10**exp)
-    mult  = 1 if raw<2 else 2 if raw<5 else 5
-    step  = round(mult * (10**exp), 8)
-    # Numero di decimali necessari: abbastanza per distinguere i tick
-    dec   = max(0, -int(math.floor(math.log10(step)))) if step > 0 else 2
-    # Genera tick e arrotonda per evitare floating-point artifacts
-    t0    = math.ceil(y0 / step) * step
-    ticks = [round(t0 + i*step, dec+1) for i in range(30)
-             if t0 + i*step <= y1 + step*0.01]
+        lo = mn - 0.05 * (mx - mn)
+    hi = mx + 0.05 * (mx - lo) if mx > 0 else 0.0
+    if mx <= 0:
+        hi = 0.0
+    rng = (hi - lo) or 0.01
+    step = None
+    exp = math.floor(math.log10(rng / 10)) if rng > 0 else -2
+    for e in (exp, exp + 1, exp + 2):
+        for m in (1, 2, 5):
+            st = m * 10 ** e
+            if rng / st <= 10 + 1e-9:
+                step = st; break
+        if step: break
+    step = round(step, 10)
+    y0 = math.floor(lo / step + 1e-9) * step
+    y1 = math.ceil(hi / step - 1e-9) * step
+    if y1 <= y0: y1 = y0 + step
+    n = int(round((y1 - y0) / step))
+    ticks = [round(y0 + i * step, 10) for i in range(n + 1)]
+    dec = max(1, -int(math.floor(math.log10(step))))
     return (y0, y1), ticks, dec
+
+
+def _excel_num(v, dec):
+    """Numero come nel formato 'Generale' di Excel: virgola, niente zeri
+    finali inutili ma almeno un decimale (0,0 - 0,1 - 0,15 - 1,0)."""
+    s = f"{v:.{dec}f}".rstrip("0")
+    if s.endswith("."): s += "0"
+    if s in ("-0.0",): s = "0.0"
+    return s.replace(".", ",")
 
 
 def persico_x_start(group, pr, meta):
@@ -556,11 +577,12 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     _persico_v8_hdr(fig, meta, pr, logo_path)
     ax_p=fig.add_axes([L,0.48,W,0.28]); ax_f=fig.add_axes([L,0.11,W,0.28])
     # scala calcolata solo sulla parte visibile (dal primo tick in poi)
-    _py,_pticks,_pdec = _posiz_y_auto(data, x_min=max(POS[0], _skip_s))
+    _px0 = persico_x_start("posiz", pr, meta)
+    _py,_pticks,_pdec = _posiz_y_auto(data, x_min=_px0 if _px0 is not None else max(POS[0], _skip_s))
     _persico_v8_setup_ax(ax_p,"Posizione piano (mm) - Grafico","[mm]",_py,_pticks,POS,"none")
     # Sovrascrive formatter con la precisione calcolata sul passo reale
     ax_p.yaxis.set_major_formatter(plt.FuncFormatter(
-        lambda v,_,d=_pdec: f"{v:.{d}f}".replace(".",",")))
+        lambda v,_,d=_pdec: _excel_num(v, d)))
     for c,col in zip([CT3,CT1,CT2,CT4],["P1","P2","P3","P4"]):
         xs,ys=gs_skip(col)
         if xs: ax_p.plot(xs,ys,color=c,lw=1.2,label=col,zorder=4)

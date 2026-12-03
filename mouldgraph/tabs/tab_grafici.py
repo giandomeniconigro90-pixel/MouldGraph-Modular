@@ -14,7 +14,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from ..constants import COLORS
 from ..csv_validation import _autodetect_profile, _validate_csv
 from ..pdf_front_firewall import detect_csv_type, generate_front_firewall_pdf
-from ..pdf_lamborghini import persico_x_start, _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
+from ..pdf_lamborghini import persico_x_start, _posiz_y_auto, _filter_partite, _merge_native_data, _parse_native_pack, _pdf_parse_csv, generate_lamborghini_pdf
 from ..pdf_plant import _PRESSA_STAMPI, _PROFILES, _SERIES_COLORS
 from ..cycle_check import check_cycle, out_of_scale, ERR
 
@@ -414,6 +414,11 @@ class GraficiMixin:
                 _xs = [x for l in ax.get_lines() for x in l.get_xdata()]
                 if _xs and max(_xs) > min(_xs):
                     ax.set_xlim(min(_xs), max(_xs))
+                if key == "posiz" and _x0 is not None:
+                    # Persico: stessa scala Y del PDF (come Excel: da 0, passo tondo)
+                    _sel = {p: v for p, v in _preview_data.items() if p in selected}
+                    (_y0, _y1), _yt, _ = _posiz_y_auto(_sel, x_min=_x0)
+                    ax.set_ylim(_y0, _y1); ax.set_yticks(_yt)
                 ax.legend(loc="upper right", fontsize=7, framealpha=0.8,
                           facecolor="#1a1d27", edgecolor="#2e3350",
                           labelcolor="#e8eaf6", handlelength=1.5)
