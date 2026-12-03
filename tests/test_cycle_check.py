@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from mouldgraph.cycle_check import (find_gaps, extend_ticks, setpoint_of, check_cycle,
+from mouldgraph.cycle_check import (force_out_of_limits, find_gaps, extend_ticks, setpoint_of, check_cycle,
                                     file_cycle_number, is_unreadable, out_of_scale, ERR, WARN)
 from mouldgraph.pdf_plant import _PROFILES
 
@@ -105,6 +105,18 @@ class CycleCheckTests(unittest.TestCase):
         self.assertEqual(file_cycle_number("CN017-C01_19001_20261126_115635.csv"), "19001")
         self.assertEqual(file_cycle_number("DATI_GENERALI_26184.CSV"), "26184")
         self.assertIsNone(file_cycle_number("altro.csv"))
+
+    def test_force_out_of_limits(self):
+        # chiusura rapida (1 s) poi mantenimento: forza vicina al set -> nessun avviso
+        ok = {"F1": [(t, 2500.0, 2, 2500.0) for t in range(0, 30)] +
+                    [(t, 12100.0, 4, 12500.0) for t in range(30, 1700, 60)]}
+        self.assertIsNone(force_out_of_limits(ok, {"forza_delta": 1000}))
+        # mantenimento saltato: setpoint 700 ma la forza scende piano da 12000
+        bad = {"F1": [(t, 2500.0, 2, 2500.0) for t in range(0, 30)] +
+                     [(t, 12000.0 - 6.5 * (t - 30), 5, 700.0) for t in range(30, 1700, 60)]}
+        msg = force_out_of_limits(bad, {"forza_delta": 1000})
+        self.assertIsNotNone(msg)
+        self.assertIn("setpoint 700", msg)
 
     def test_out_of_scale(self):
         data = {"TS4": [(t, 45.0, 0, None) for t in range(44, 1500, 14)],

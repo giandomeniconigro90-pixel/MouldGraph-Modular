@@ -180,6 +180,42 @@ def _expected_seconds(pr):
     return None
 
 
+def force_out_of_limits(data, pr=None, share=0.25):
+    """Avviso se la forza resta lontana dal suo setpoint (oltre la
+    tolleranza del profilo, di solito 1000 kN) per piu' di 'share' del
+    ciclo. Usa solo i punti che hanno il setpoint nel CSV (Cannon).
+    Il tempo e' pesato sulla durata di ogni campione, cosi' i tratti
+    campionati fitti (chiusura) non contano piu' del resto."""
+    pr = pr or {}
+    tol = pr.get("forza_delta") or 1000.0
+    worst = None
+    for k in ("F1", "F2", "F3", "F4"):
+        pts = sorted({p[0]: p for p in data.get(k, [])
+                      if len(p) > 3 and isinstance(p[1], (int, float))
+                      and isinstance(p[3], (int, float))}.values())
+        if len(pts) < 5:
+            continue
+        tot = pts[-1][0] - pts[0][0]
+        if tot <= 0:
+            continue
+        out_t = 0.0; ex = None
+        for a, b in zip(pts, pts[1:]):
+            dt = b[0] - a[0]
+            if abs(a[1] - a[3]) > tol:
+                out_t += dt
+                if ex is None or abs(a[1] - a[3]) > abs(ex[1] - ex[3]):
+                    ex = a
+        frac = out_t / tot
+        if frac > share and (worst is None or frac > worst[1]):
+            worst = (k, frac, ex)
+    if not worst:
+        return None
+    k, frac, ex = worst
+    return (f"Forza fuori dai limiti per gran parte del ciclo ({frac*100:.0f}% del tempo): "
+            f"es. {k} {ex[1]:.0f} kN con setpoint {ex[3]:.0f} kN. "
+            f"Controllare il ciclo sulla pressa.")
+
+
 def check_cycle(csv_path, data, meta, pr=None, native_paths=None, native_meta=None):
     """Ritorna lista di (livello, testo) con i problemi trovati.
 
@@ -284,6 +320,11 @@ def check_cycle(csv_path, data, meta, pr=None, native_paths=None, native_meta=No
             if med > hi:
                 out.append((WARN, f"{k}: vuoto insufficiente per gran parte del ciclo "
                                   f"(circa {med:.0f} mbar, atteso sotto {hi:.0f})."))
+
+    # 6b. forza fuori dai limiti (Set +/- tolleranza) per buona parte del ciclo
+    fw = force_out_of_limits(data, pr)
+    if fw:
+        out.append((WARN, fw))
 
     # 7. file nativi
     if native_paths:
