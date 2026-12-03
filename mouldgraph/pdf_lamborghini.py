@@ -399,6 +399,16 @@ def _persico_fit_x(ax, x_start=None):
     plt.setp(ax.get_xticklabels(), rotation=90, fontsize=6)
 
 
+def _persico_xlabels(ax, labels):
+    """Scrive sulle tacche le etichette del report Persico (vedi sopra)."""
+    if not labels:
+        return
+    ticks = list(ax.get_xticks())
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([labels.get(t, str(int(t + 0.5))) for t in ticks])
+    plt.setp(ax.get_xticklabels(), rotation=90, fontsize=6)
+
+
 def _persico_v8_cleg(ax, handles, labels, badge_ok=False):
     """Leggenda sotto il grafico in coordinate assolute di figura."""
     import matplotlib.patches as _mp
@@ -554,14 +564,26 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     # (uno ogni tre), come nel report originale Persico.
     data, _nt = _native_grid(data, meta, pr)
     _xmax = data_xmax(data)
+    _lbl_a = _lbl_b = None
     if len(_nt) > 3:
         # Come nel report Persico: un'etichetta ogni 3 campioni. Nei grafici
         # di posizione e vuoto superiore si parte dal 1o campione, in
         # temperature, forza e vuoto inferiore dal 3o (Excel li sfalsa).
-        _a = sorted({int(round(t)) for t in _nt[0::3]})
-        _b = sorted({int(round(t)) for t in _nt[2::3]})
-        POS = VAC_SUP = _a
-        TV = FORZ = VAC_INF = _b
+        # Tacche su un campione ogni 3. In temperature, forza e vuoto
+        # inferiore il report Persico (Excel) scrive "Time" sulla prima e
+        # sulle altre il tempo del campione precedente: lo riproduciamo.
+        # La posizione nel report Persico non mostra
+        # l'ultimo campione (Excel prende una riga in meno).
+        _idx = list(range(0, len(_nt), 3))
+        _idx_a = list(range(0, len(_nt) - 1, 3))
+        TV = FORZ = VAC_INF = VAC_SUP = [_nt[i] for i in _idx]
+        POS = [_nt[i] for i in _idx_a]
+        _lbl_a = {_nt[i]: str(int(_nt[i] + 0.5)) for i in _idx}
+        _lbl_b = {_nt[i]: ("Time" if i == 0 else str(int(_nt[i - 1] + 0.5))) for i in _idx}
+        _cut = _nt[-2]
+        data = {k: ([q for q in v if q[0] <= _cut + 1e-6]
+                    if k[:1] == "P" and k[1:].isdigit() else v)
+                for k, v in data.items()}
     else:
         TV, POS, FORZ = extend_ticks(TV, _xmax), extend_ticks(POS, _xmax), extend_ticks(FORZ, _xmax)
         VAC_SUP, VAC_INF = extend_ticks(VAC_SUP, _xmax), extend_ticks(VAC_INF, _xmax)
@@ -614,6 +636,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         xs,ys=gs(col)
         if xs: ax_ts.plot(xs,ys,color=c,lw=1.2,label=col.replace("TS","T"),zorder=4)
     _persico_fit_x(ax_ts, _nt[0] if _nt else None)
+    _persico_xlabels(ax_ts, _lbl_b)
     h,l=ax_ts.get_legend_handles_labels(); _persico_v8_cleg(ax_ts,h,l,True)
     
     _persico_v8_setup_ax(ax_ti,"Temperatura semistampo inferiore (°C) - Grafico",
@@ -623,6 +646,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         xs,ys=gs(col)
         if xs: ax_ti.plot(xs,ys,color=c,lw=1.2,label=col.replace("TI","T"),zorder=4)
     _persico_fit_x(ax_ti, _nt[0] if _nt else None)
+    _persico_xlabels(ax_ti, _lbl_b)
     h,l=ax_ti.get_legend_handles_labels(); _persico_v8_cleg(ax_ti,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -642,6 +666,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         xs,ys=gs_skip(col)
         if xs: ax_p.plot(xs,ys,color=c,lw=1.2,label=col,zorder=4)
     _persico_fit_x(ax_p, _nt[0] if _nt else None)
+    _persico_xlabels(ax_p, _lbl_a)
     h,l=ax_p.get_legend_handles_labels(); _persico_v8_cleg(ax_p,h,l,False)
     _persico_v8_setup_ax(ax_f,"Forza (kN) - Grafico","[kN]",
                          PS["forza_y"],PS["forza_yticks"],FORZ,"forza", PS["forza_range"])
@@ -650,6 +675,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
     xs,ys=gs_skip("FC") if "FC" in data else gs_skip("F1")
     if xs: ax_f.plot(xs,ys,color=CSP,lw=1.2,label="FC",zorder=4)
     _persico_fit_x(ax_f, _nt[0] if _nt else None)
+    _persico_xlabels(ax_f, _lbl_b)
     h,l=ax_f.get_legend_handles_labels(); _persico_v8_cleg(ax_f,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
@@ -664,6 +690,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         xs,ys=gs(col)
         if xs: ax_vs.plot(xs,ys,color=c,lw=1.2,label=col.replace("VS","V"),zorder=4)
     _persico_fit_x(ax_vs, _nt[0] if _nt else None)
+    _persico_xlabels(ax_vs, _lbl_a)
     h,l=ax_vs.get_legend_handles_labels(); _persico_v8_cleg(ax_vs,h,l,True)
     _persico_v8_setup_ax(ax_vi,"Vuoto semistampo inferiore (mbar) - Grafico","[mbar]",
                          PS["vuoto_y"],PS["vuoto_yticks"],VAC_INF,"vuoto", PS["vuoto_range"])
@@ -671,6 +698,7 @@ def _persico_v8_pages(pdf, data, meta, pr, logo_path=None):
         xs,ys=gs(col)
         if xs: ax_vi.plot(xs,ys,color=c,lw=1.2,label=col.replace("VI","V"),zorder=4)
     _persico_fit_x(ax_vi, _nt[0] if _nt else None)
+    _persico_xlabels(ax_vi, _lbl_b)
     h,l=ax_vi.get_legend_handles_labels(); _persico_v8_cleg(ax_vi,h,l,True)
     
     pdf.savefig(fig,bbox_inches="tight",dpi=150); plt.close(fig)
