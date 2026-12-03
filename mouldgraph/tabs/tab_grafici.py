@@ -410,6 +410,10 @@ class GraficiMixin:
             ax.grid(True, color="#2e3350", lw=0.5, linestyle="--")
             ax.set_xlabel("Sec", color="#8892b0", fontsize=7, labelpad=2)
             if has_data:
+                # Asse del tempo stretto sui dati, come nel PDF (niente spazi vuoti)
+                _xs = [x for l in ax.get_lines() for x in l.get_xdata()]
+                if _xs and max(_xs) > min(_xs):
+                    ax.set_xlim(min(_xs), max(_xs))
                 ax.legend(loc="upper right", fontsize=7, framealpha=0.8,
                           facecolor="#1a1d27", edgecolor="#2e3350",
                           labelcolor="#e8eaf6", handlelength=1.5)
