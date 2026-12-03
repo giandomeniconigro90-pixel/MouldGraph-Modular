@@ -9,4 +9,4 @@ venv/
 .venv/
 
 # Logo (non nel repository: va messo nella cartella o scelto dall'app)
-lamborghini_logo.*
+/lamborghini_logo.*

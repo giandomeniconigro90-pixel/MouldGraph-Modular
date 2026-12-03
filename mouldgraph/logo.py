@@ -3,11 +3,14 @@
 Il logo scelto dal pulsante "Logo" della scheda Grafici viene copiato in
 ~/.mouldgraph/logo.png e da quel momento compare in tutti i PDF.
 Se non e' stato scelto, si cerca lamborghini_logo.png (o .jpg) accanto
-all'exe, nella cartella dell'app o del CSV.
+all'exe, nella cartella dell'app o del CSV; altrimenti si usa il logo
+incluso nell'app (mouldgraph/assets/lamborghini_logo.png).
 """
 import os
 import sys
 
+# logo Lamborghini incluso nell'app (usato se non se ne sceglie un altro)
+BUILTIN_LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "lamborghini_logo.png")
 USER_LOGO = os.path.join(os.path.expanduser("~"), ".mouldgraph", "logo.png")
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -27,7 +30,7 @@ def _candidates(near=None):
 
 def find_logo(explicit=None, near=None):
     """Percorso del logo da usare, o None."""
-    for p in [explicit, USER_LOGO, *_candidates(near)]:
+    for p in [explicit, USER_LOGO, *_candidates(near), BUILTIN_LOGO]:
         if p and os.path.exists(p):
             return p
     return None

@@ -4,6 +4,7 @@ from PyInstaller.utils.hooks import collect_all
 import os
 datas = []
 # logo dei PDF: se lamborghini_logo.png e' nella cartella del progetto viene incluso nell'exe
+datas.append(("mouldgraph/assets/lamborghini_logo.png", "mouldgraph/assets"))
 for _lg in ("lamborghini_logo.png", "lamborghini_logo.jpg"):
     if os.path.exists(_lg):
         datas.append((_lg, "."))
